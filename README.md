@@ -180,6 +180,52 @@ let report: Vec<(&'static str, Vec<Order>)> = oql! {
 .collect();
 ```
 
+Collecting into a struct of arrays (SoA):
+
+The macro returns a plain iterator, so `.collect()` accepts any
+`FromIterator` target, including column-oriented containers as used
+for batch inserts and vectorised processing. No macro support is
+needed; write the container by hand or derive it.
+
+```rust
+use oql::oql;
+
+#[derive(Clone)]
+struct Order { id: u32, customer_id: u32 }
+#[derive(Clone)]
+struct Customer { id: u32, name: &'static str }
+
+let orders: Vec<Order> = /* ... */;
+let customers: Vec<Customer> = /* ... */;
+
+#[derive(Default)]
+struct ReportColumns {
+    order_id: Vec<u32>,
+    customer_name: Vec<String>,
+}
+
+impl FromIterator<(u32, String)> for ReportColumns {
+    fn from_iter<I: IntoIterator<Item = (u32, String)>>(iter: I) -> Self {
+        let mut out = ReportColumns::default();
+        for (id, name) in iter {
+            out.order_id.push(id);
+            out.customer_name.push(name);
+        }
+        out
+    }
+}
+
+let report: ReportColumns = oql! {
+    from o in orders
+    join c in customers on o.customer_id == c.id
+    select (o.id, c.name.to_string())
+}
+.collect();
+```
+
+SoA derive crates that generate a `FromIterator` impl work the same
+way.
+
 ## How the expansion works
 
 For every `oql!` invocation, the macro walks the clauses in order and
